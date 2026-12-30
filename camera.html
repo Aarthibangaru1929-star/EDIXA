@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>EDIXA Camera</title>
+</head>
+
+<body style="text-align:center; font-family:Arial;">
+
+    <h1 style="color:purple;">EDIXA</h1>
+    <h2>Live Camera Test</h2>
+
+    <video id="video" width="400"
+           autoplay playsinline muted
+           style="max-width:100%; background:black;">
+    </video>
+
+    <br><br>
+
+    <button id="onBtn" onclick="startCamera()">
+        Camera ON
+    </button>
+
+    <button onclick="stopCamera()">
+        Camera OFF
+    </button>
+
+    <br><br>
+
+<button type="button" onclick="micOn()">
+    🎤 Microphone ON
+</button>
+
+<button type="button" onclick="micOff()">
+    🔇 Microphone OFF
+</button>
+
+<p id="micStatus">Microphone OFF</p>
+
+<p id="status">Camera is OFF</p>
+
+    <script>
+        let stream = null;
+
+        async function startCamera() {
+            try {
+                if (stream) return;
+
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: true,
+                    audio: false
+                });
+
+                document.getElementById("video").srcObject = stream;
+                document.getElementById("status").textContent =
+                    "Camera is ON";
+
+            } catch (error) {
+                document.getElementById("status").textContent =
+                    "Error: " + error.name;
+            }
+        }
+
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+
+            document.getElementById("video").srcObject = null;
+            document.getElementById("status").textContent =
+                "Camera is OFF";
+        }
+
+        window.addEventListener("pagehide", stopCamera);
+    let micStream = null;
+
+async function micOn() {
+    try {
+        if (!micStream) {
+            micStream = await navigator.mediaDevices.getUserMedia({
+                audio: true,
+                video: false
+            });
+        }
+
+        micStream.getAudioTracks().forEach(track => {
+            track.enabled = true;
+        });
+
+        document.getElementById("micStatus").textContent =
+            "🎤 Microphone ON";
+
+    } catch (error) {
+        document.getElementById("micStatus").textContent =
+            "Microphone Error: " + error.name;
+    }
+}
+
+function micOff() {
+    if (micStream) {
+        micStream.getAudioTracks().forEach(track => {
+            track.enabled = false;
+        });
+    }
+
+    document.getElementById("micStatus").textContent =
+        "🔇 Microphone OFF";
+}
+
+window.addEventListener("pagehide", () => {
+    if (micStream) {
+        micStream.getTracks().forEach(track => track.stop());
+        micStream = null;
+    }
+});
+</script>
+
+</body>
+</html>
