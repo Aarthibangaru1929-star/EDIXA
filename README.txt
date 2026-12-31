@@ -1,30 +1,32 @@
-EDIXA ALL-IN-ONE CLASSROOM - INTEGRATED PROTOTYPE
+EDIXA ALL FEATURES + TEACHER-ONLY ATTENDANCE + TAB VISIBILITY
 
-Includes:
-- WebRTC peer-to-peer video calls, mic/camera toggles, screen sharing
-- WebSocket live chat, student join/exit alerts and tab visibility alerts
-- Teacher/student role selector (NOT authenticated)
-- Attendance auto refresh every 3 seconds and CSV download
+FEATURES
+WebRTC video calls, mic and camera on/off, screen share, live chat,
+teacher/student rooms, student join/exit alerts, student tab hidden/active
+alerts, attendance status and 3-second refresh, attendance CSV export.
 
-Local run:
-1. Python 3.10+ recommended
-2. pip install -r requirements.txt
-3. python main.py
-4. Visit http://localhost:5000 in your browser
-5. Join same room from a second browser/device. For remote camera use HTTPS.
+RENDER DEPLOY
+1. Back up your current EDIXA repository before replacing files.
+2. Upload main.py, index.html, requirements.txt, Procfile to GitHub.
+3. Render Build Command: pip install -r requirements.txt
+4. Render Start Command: gunicorn --workers 1 --threads 20 --bind 0.0.0.0:$PORT main:app
+5. Render Environment: Set TEACHER_PIN to a strong private password.
+6. Render Environment: Set SECRET_KEY to a long random secret, stable across deploys.
+7. Deploy latest commit.
+8. Teacher selects Teacher, unlocks with PIN; students select Student.
+9. Use HTTPS for camera/mic and screen share.
 
-Render deployment (Web Service):
-Build command: pip install -r requirements.txt
-Start command: gunicorn --workers 1 --threads 20 --bind 0.0.0.0:$PORT main:app
+LOCAL
+pip install -r requirements.txt
+Set TEACHER_PIN and SECRET_KEY environment variables, then python main.py
+Open http://localhost:5000
 
-IMPORTANT LIMITATIONS:
-- Standalone prototype. BACK UP existing EDIXA files; do not overwrite them blindly.
-- No secure login. Any user can select Teacher, read attendance, or download CSV.
-- Attendance/chat/rooms stored only in memory; restart clears data.
-- Use exactly ONE Gunicorn worker for in-memory rooms.
-- WebRTC uses public STUN only. Some networks require a TURN relay for reliable video.
-- WebRTC multi-peer mesh is for small demo rooms, not large classes.
-- Browser permissions and secure HTTPS context required for camera and screen share.
-- Tab visibility only reports when classroom tab is hidden; it cannot identify other apps.
-- Unexpected disconnects may take time to register. End-to-end cross-device tests are still needed.
-- This is NOT production-ready and should not be used with sensitive student data.
+LIMITATIONS
+Prototype, not production-ready. Teacher PIN protects attendance API/CSV and
+teacher websocket role, but is not a complete account/identity system.
+Rooms and attendance stored in memory and reset on restart. Use one worker.
+No persistent database. STUN-only WebRTC can fail behind strict NAT/firewalls;
+a TURN server is needed for reliable cross-network calling. Small rooms only.
+Tab visibility does not identify other apps or prove student misconduct.
+Browser close/disconnect detection may be delayed. Phone-to-laptop not tested.
+Students must be informed of activity monitoring. Do not use sensitive data.
