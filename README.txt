@@ -92,3 +92,12 @@ ROOM CREATOR IS HOST (LATEST BEHAVIOR)
 - Room creator must remain in the same login/guest session.
 - Room ownership and codes are memory-only; server restart resets both.
 - Earlier first-account Host rule has been superseded.
+
+SCREEN SHARE APPROVAL BUG FIX
+1. Attendee/Guest clicks Share Screen (sends request).
+2. Host clicks Approve.
+3. Attendee/Guest sees Start Screen Share button.
+4. Attendee/Guest clicks it and chooses the screen in browser prompt.
+The browser requires a fresh user gesture for getDisplayMedia().
+This fixes the automatic-capture-after-WebSocket-approval issue.
+Desktop HTTPS browser recommended; mobile screen capture may not be supported.
