@@ -82,3 +82,13 @@ AUTOMATIC ROLE MIGRATION
 - Keep the same EDIXA_DB_PATH and persistent database to retain accounts.
 - Back up the SQLite database before deploying.
 - If your Render service has no persistent disk, accounts may reset on restart.
+
+ROOM CREATOR IS HOST (LATEST BEHAVIOR)
+- ANY registered account or Guest can click Generate Class Code.
+- The person/session creating a room is the Host for THAT room only.
+- Everyone else joining that code is Attendee (or Guest).
+- Host can see attendance/CSV and approve screen-sharing for that room.
+- Old account roles do NOT grant Host access. Role is assigned per room.
+- Room creator must remain in the same login/guest session.
+- Room ownership and codes are memory-only; server restart resets both.
+- Earlier first-account Host rule has been superseded.

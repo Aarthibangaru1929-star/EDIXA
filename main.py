@@ -6,9 +6,12 @@ from flask_sock import Sock
 app=Flask(__name__)
 app.secret_key=os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 sock=Sock(app)
-lock=threading.RLock(); rooms={}; attendance={}; class_codes=set(); share_requests={}; share_grants=set()
+lock=threading.RLock(); rooms={}; attendance={}; class_codes=set(); room_hosts={}; share_requests={}; share_grants=set()
 def stamp(): return datetime.now(timezone.utc).isoformat(timespec='seconds')
-def is_host(): return session.get('user_id') is not None and session.get('role')=='host'
+def identity():
+    return ('user',session['user_id']) if session.get('user_id') else (('guest',session['guest_id']) if session.get('guest_id') else None)
+def is_host(room):
+    return identity() is not None and room_hosts.get(room)==identity()
 def notify(room, message, hosts_only=False, exclude=None):
     with lock: peers=list(rooms.get(room,{}).items())
     for pid,p in peers:
@@ -51,7 +54,8 @@ def refresh_account_role():
     finally:
         conn.close()
     if row:
-        session['username'],session['role']=row
+        session['username']=row[0]
+        session['role']='attendee'
     else:
         session.clear()
 
@@ -67,14 +71,14 @@ def register():
         try:
             conn.execute('BEGIN IMMEDIATE')
             first=conn.execute('SELECT COUNT(*) FROM users').fetchone()[0]==0
-            role='host' if first else 'attendee'
+            role='attendee'
             cur=conn.execute('INSERT INTO users(username,password_hash,role) VALUES(?,?,?)',(username,generate_password_hash(password),role))
             conn.commit()
             session.clear();session.update(user_id=cur.lastrowid,role=role,username=username)
         except sqlite3.IntegrityError:
             conn.rollback();return jsonify(error='Username already registered'),409
         finally:conn.close()
-    return jsonify(username=username,role=role)
+    return jsonify(username=username,role='attendee')
 
 @app.post('/auth/login')
 def account_login():
@@ -86,7 +90,7 @@ def account_login():
     finally:conn.close()
     if not row or not check_password_hash(row[1],password):return jsonify(error='Invalid login'),401
     session.clear();session.update(user_id=row[0],role=row[2],username=username)
-    return jsonify(username=username,role=row[2])
+    return jsonify(username=username,role='attendee')
 
 @app.post('/auth/guest')
 def guest_login():
@@ -99,34 +103,35 @@ def guest_login():
 
 @app.get('/auth/me')
 def account_me():
-    return jsonify(username=session.get('username'),role=session.get('role'))
+    return jsonify(username=session.get('username'),role='guest' if session.get('guest_id') else ('attendee' if session.get('user_id') else None))
 
 @app.post('/auth/logout')
 def account_logout():
     session.clear();return jsonify(success=True)
 
 @app.get('/host/status')
-def host_status():return jsonify(host=is_host())
+def host_status():return jsonify(host=False)
 @app.post('/host/logout')
 def logout():session.clear();return jsonify(success=True)
 @app.post('/class/create')
 def create_class():
-    if not is_host():return jsonify(error='Host account required'),403
+    if not identity():return jsonify(error='Login or guest access required'),403
     with lock:
         while True:
             code=''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(6))
             if code not in class_codes:
                 class_codes.add(code)
+                room_hosts[code]=identity()
                 break
     return jsonify(code=code)
 
 @app.get('/attendance/<room>')
 def list_attendance(room):
-    if not is_host():return jsonify(error='Host login required'),403
+    if not is_host(room):return jsonify(error='Room creator only'),403
     with lock:return jsonify(list(attendance.get(room,{}).values()))
 @app.get('/attendance/<room>/csv')
 def csv_export(room):
-    if not is_host():return jsonify(error='Host login required'),403
+    if not is_host(room):return jsonify(error='Room creator only'),403
     with lock:rows=list(attendance.get(room,{}).values())
     out=io.StringIO();fields=['name','role','status','activity','join_time','exit_time','hidden_count'];w=csv.DictWriter(out,fieldnames=fields);w.writeheader()
     for row in rows:
@@ -140,8 +145,8 @@ def ws_room(ws):
         data=json.loads(ws.receive() or '{}')
         if data.get('type')!='join':return
         room=str(data.get('room','')).strip()[:60];pid=str(data.get('id','')).strip()[:100];name=str(data.get('name','')).strip()[:80]
-        role=session.get('role','attendee')
-        if not (session.get('user_id') or session.get('guest_id')) or not room or not pid or not name:return
+        role='host' if is_host(room) else ('guest' if session.get('guest_id') else 'attendee')
+        if not identity() or not room or not pid or not name:return
         with lock:
             if room not in class_codes:
                 ws.send(json.dumps({'type':'error','message':'Invalid or expired class code'}))
