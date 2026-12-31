@@ -1,88 +1,127 @@
-import asyncio
 import csv
 import io
 import json
-import secrets
+import os
+import threading
 from datetime import datetime, timezone
-from pathlib import Path
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, StreamingResponse
+from flask import Flask, Response, jsonify, request, send_from_directory
+from flask_sock import Sock
 
-app = FastAPI(title='EDIXA Classroom')
-ROOT = Path(__file__).parent
-rooms = {}
+app = Flask(__name__)
+sock = Sock(app)
+lock = threading.RLock()
+rooms = {}  # room -> {peer_id: {ws,name,role}}
+records = {}  # room -> {peer_id: record}
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
 
-def roster(room):
-    return [{'id':p['id'],'name':p['name'],'role':p['role'],'visible':p['visible']} for p in room['people'].values()]
-
-async def send(ws, data):
-    await ws.send_json(data)
-
-async def broadcast(room, data, exclude=None):
-    for pid, p in list(room['people'].items()):
-        if pid != exclude:
-            try: await send(p['ws'], data)
-            except Exception: pass
+def broadcast(room, data, exclude=None):
+    message = json.dumps(data)
+    with lock:
+        recipients = [(pid, p['ws']) for pid,p in rooms.get(room, {}).items() if pid != exclude]
+    for pid, ws in recipients:
+        try:
+            ws.send(message)
+        except Exception:
+            pass
 
 @app.get('/')
 def home():
-    return FileResponse(ROOT/'index.html')
+    return send_from_directory('.', 'index.html')
 
-@app.get('/camera')
-def camera():
-    return FileResponse(ROOT/'index.html')
+@app.get('/attendance/<room>')
+def attendance(room):
+    with lock:
+        rows = list(records.get(room, {}).values())
+    return jsonify(rows)
 
-@app.websocket('/ws/{code}')
-async def socket(ws: WebSocket, code: str):
-    await ws.accept()
-    pid = secrets.token_hex(8)
-    room = None
+@app.get('/attendance/<room>/csv')
+def attendance_csv(room):
+    with lock:
+        rows = list(records.get(room, {}).values())
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=['name','role','status','join_time','exit_time','tab_hidden_count'])
+    writer.writeheader()
+    writer.writerows(rows)
+    return Response(out.getvalue(), mimetype='text/csv', headers={'Content-Disposition':'attachment; filename="edixa_attendance.csv"'})
+
+@sock.route('/ws')
+def classroom(ws):
+    room = peer_id = None
     try:
-        first = await ws.receive_json()
-        if first.get('type') != 'join':
-            await send(ws, {'type':'error','message':'Join required'}); return
-        name = str(first.get('name','')).strip()[:40]
-        role = first.get('role')
-        if not name or role not in ('teacher','student') or not (code.isdigit() and len(code)==6):
-            await send(ws, {'type':'error','message':'Invalid name, role or room code'}); return
-        room = rooms.get(code)
-        if room is None:
-            if role != 'teacher':
-                await send(ws, {'type':'error','message':'Room not found. Teacher must join first.'}); return
-            room = rooms[code] = {'people':{},'attendance':{},'created':now()}
-        if role == 'teacher' and any(p['role']=='teacher' for p in room['people'].values()):
-            await send(ws, {'type':'error','message':'Teacher already in room'}); return
-        others = roster(room)
-        room['people'][pid] = {'id':pid,'name':name,'role':role,'visible':True,'ws':ws}
-        room['attendance'][pid] = {'name':name,'role':role,'joined':now(),'left':'','visible':True}
-        await send(ws, {'type':'welcome','id':pid,'code':code,'peers':others})
-        await broadcast(room, {'type':'joined','peer':{'id':pid,'name':name,'role':role,'visible':True}}, pid)
+        raw = ws.receive()
+        if not raw:
+            return
+        data = json.loads(raw)
+        if data.get('type') != 'join':
+            return
+        room = str(data.get('room','')).strip()[:60]
+        peer_id = str(data.get('id','')).strip()[:100]
+        name = str(data.get('name','')).strip()[:80]
+        role = data.get('role')
+        if not room or not peer_id or not name or role not in ('teacher','student'):
+            ws.send(json.dumps({'type':'error','message':'Invalid join details'}))
+            return
+        with lock:
+            peers = rooms.setdefault(room,{})
+            if peer_id in peers:
+                ws.send(json.dumps({'type':'error','message':'Duplicate peer ID'}))
+                return
+            existing = [{'id':pid,'name':p['name'],'role':p['role']} for pid,p in peers.items()]
+            peers[peer_id] = {'ws':ws,'name':name,'role':role}
+            records.setdefault(room,{})[peer_id] = {'name':name,'role':role,'status':'Present','join_time':now(),'exit_time':'','tab_hidden_count':0}
+        ws.send(json.dumps({'type':'welcome','peers':existing}))
+        broadcast(room,{'type':'peer-joined','id':peer_id,'name':name,'role':role},peer_id)
         while True:
-            data = await ws.receive_json()
-            kind = data.get('type')
-            if kind == 'signal':
-                target = room['people'].get(data.get('to'))
-                if target and data.get('signal') in ('offer','answer','candidate'):
-                    await send(target['ws'], {'type':'signal','from':pid,'signal':data['signal'],'payload':data.get('payload')})
+            raw = ws.receive()
+            if raw is None:
+                break
+            try:
+                message = json.loads(raw)
+            except (ValueError, TypeError):
+                continue
+            kind = message.get('type')
+            if kind in ('offer','answer','candidate'):
+                target = str(message.get('to',''))
+                with lock:
+                    recipient = rooms.get(room,{}).get(target)
+                if recipient:
+                    payload = {'type':kind,'from':peer_id,'data':message.get('data')}
+                    try:
+                        recipient['ws'].send(json.dumps(payload))
+                    except Exception:
+                        pass
             elif kind == 'chat':
-                text = str(data.get('text','')).strip()[:1000]
-                if text: await broadcast(room, {'type':'chat','from':name,'text':text,'time':now()})
+                text = str(message.get('text',''))[:1000].strip()
+                if text:
+                    broadcast(room,{'type':'chat','name':name,'text':text,'time':now()})
             elif kind == 'visibility':
-                visible = bool(data.get('visible'))
-                room['people'][pid]['visible'] = visible
-                room['attendance'][pid]['visible'] = visible
-                await broadcast(room, {'type':'visibility','id':pid,'visible':visible})
-            elif kind == 'attendance' and role == 'teacher':
-                await send(ws, {'type':'attendance','rows':list(room['attendance'].values())})
-    except (WebSocketDisconnect, RuntimeError, ValueError, json.JSONDecodeError):
-        pass
+                hidden = bool(message.get('hidden'))
+                if hidden:
+                    with lock:
+                        rec = records.get(room,{}).get(peer_id)
+                        if rec:
+                            rec['tab_hidden_count'] += 1
+                broadcast(room,{'type':'visibility','name':name,'hidden':hidden})
+    except Exception as exc:
+        app.logger.info('WebSocket disconnected: %s', exc)
     finally:
-        if room and pid in room['people']:
-            room['people'].pop(pid)
-            room['attendance'][pid]['left'] = now()
-            await broadcast(room, {'type':'left','id':pid,'name':name,'role':role})
-            if not room['people']:
-                rooms.pop(code, None)
+        if room and peer_id:
+            with lock:
+                peer = rooms.get(room,{}).get(peer_id)
+                if peer and peer['ws'] is ws:
+                    del rooms[room][peer_id]
+                    rec = records.get(room,{}).get(peer_id)
+                    if rec:
+                        rec['status']='Left'
+                        rec['exit_time']=now()
+                    removed = True
+                else:
+                    removed = False
+            if removed:
+                broadcast(room,{'type':'peer-left','id':peer_id,'name':name})
+
+if __name__ == '__main__':
+    port = int(os.environ.get('PORT', '5000'))
+    app.run(host='0.0.0.0',port=port,debug=False,threaded=True)

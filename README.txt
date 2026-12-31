@@ -1,18 +1,30 @@
-EDIXA Live Classroom - integrated demo
+EDIXA ALL-IN-ONE CLASSROOM - INTEGRATED PROTOTYPE
 
-Features: teacher/student room, WebRTC video/audio, screen sharing, chat, join/exit alerts, tab visibility, attendance CSV.
+Includes:
+- WebRTC peer-to-peer video calls, mic/camera toggles, screen sharing
+- WebSocket live chat, student join/exit alerts and tab visibility alerts
+- Teacher/student role selector (NOT authenticated)
+- Attendance auto refresh every 3 seconds and CSV download
 
-Local: pip install -r requirements.txt
-       uvicorn main:app --reload
-Open http://127.0.0.1:8000
+Local run:
+1. Python 3.10+ recommended
+2. pip install -r requirements.txt
+3. python main.py
+4. Visit http://localhost:5000 in your browser
+5. Join same room from a second browser/device. For remote camera use HTTPS.
 
-Render build: pip install -r requirements.txt
-Render start: uvicorn main:app --host 0.0.0.0 --port $PORT
+Render deployment (Web Service):
+Build command: pip install -r requirements.txt
+Start command: gunicorn --workers 1 --threads 20 --bind 0.0.0.0:$PORT main:app
 
-Teacher generates a six-digit code and joins first; students join the SAME PUBLIC URL and code.
-Screen share requires a compatible browser and user permission. Mobile screen sharing may not be supported.
-Attendance is session-only in server memory, and disappears when room empties, app restarts, or instance changes. Download CSV before leaving. Refresh attendance before CSV download.
-Role selection is not authenticated; anyone can claim to be teacher. Do not use for real student records until authentication, secure persistence, and consent/privacy controls are implemented.
-WebRTC uses a public STUN server only. Some network combinations need a TURN server; mesh calling does not scale well to large classes.
-Tab visibility detects hidden/visible class tab only, not which other app was opened or whether a student is attentive.
-This is a prototype, not a production-ready classroom service.
+IMPORTANT LIMITATIONS:
+- Standalone prototype. BACK UP existing EDIXA files; do not overwrite them blindly.
+- No secure login. Any user can select Teacher, read attendance, or download CSV.
+- Attendance/chat/rooms stored only in memory; restart clears data.
+- Use exactly ONE Gunicorn worker for in-memory rooms.
+- WebRTC uses public STUN only. Some networks require a TURN relay for reliable video.
+- WebRTC multi-peer mesh is for small demo rooms, not large classes.
+- Browser permissions and secure HTTPS context required for camera and screen share.
+- Tab visibility only reports when classroom tab is hidden; it cannot identify other apps.
+- Unexpected disconnects may take time to register. End-to-end cross-device tests are still needed.
+- This is NOT production-ready and should not be used with sensitive student data.
