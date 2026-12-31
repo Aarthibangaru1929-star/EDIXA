@@ -1,87 +1,20 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
-
-    <title>EDIXA Classroom</title>
-
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #f5f0ff;
-            text-align: center;
-            margin: 0;
-        }
-
-        header {
-            background: #5b21b6;
-            color: white;
-            padding: 25px;
-        }
-
-        .container {
-            background: white;
-            padding: 35px;
-            margin: 50px auto;
-            max-width: 500px;
-            border-radius: 15px;
-            box-shadow: 0 4px 15px #ddd;
-        }
-
-        button {
-            background: #7c3aed;
-            color: white;
-            border: none;
-            padding: 15px 25px;
-            margin: 10px;
-            border-radius: 10px;
-            cursor: pointer;
-        }
-
-        button:hover {
-            background: #5b21b6;
-        }
-    </style>
-</head>
-
-<body>
-
-<header>
-    <h1>EDIXA</h1>
-    <p>Connect. Learn. Stay in Sync.</p>
-</header>
-
-<div class="container">
-
-    <h2>Welcome to EDIXA Classroom</h2>
-
-    <p>Choose your role</p>
-
-    <button onclick="teacher()">
-        I'm a Teacher
-    </button>
-
-    <button onclick="student()">
-        I'm a Student
-    </button>
-
-    <h3 id="message"></h3>
-
-</div>
-
-<script>
-    function teacher() {
-        document.getElementById("message").innerText =
-            "Teacher Dashboard Coming Soon";
-    }
-
-    function student() {
-        document.getElementById("message").innerText =
-            "Student Dashboard Coming Soon";
-    }
-</script>
-
-</body>
-</html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EDIXA | Smart Classroom</title><style>
+:root{font-family:system-ui,Arial,sans-serif;color:#25153c;background:#f5f0fc}*{box-sizing:border-box}body{margin:0}header{background:linear-gradient(110deg,#321060,#7b35ca);padding:22px 6%;color:white}header h1{margin:0;letter-spacing:4px}header p{margin:4px 0}main{max-width:900px;margin:28px auto;padding:0 15px}.card{background:white;border:1px solid #e9dafa;border-radius:20px;padding:25px;margin:18px 0;box-shadow:0 9px 30px #32105012}h2{margin-top:0}button{border:0;background:#6c2ac2;color:white;border-radius:10px;padding:12px 18px;margin:5px;cursor:pointer;font-weight:700}button.secondary{background:#eee3fb;color:#4c1b83}button:disabled{opacity:.5}input{padding:12px;border:1px solid #cbb4e9;border-radius:10px;margin:5px;max-width:100%}.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.hidden{display:none}table{border-collapse:collapse;width:100%}td,th{padding:12px;text-align:left;border-bottom:1px solid #eee}th{background:#f4eafb}#notice{color:#6526a9;font-weight:700;min-height:22px}.hint{color:#716582;font-size:13px}button:focus-visible,input:focus-visible{outline:3px solid #bc93f5}@media(max-width:500px){.card{padding:18px}table{font-size:12px}td,th{padding:7px}}</style></head><body>
+<header><h1>EDIXA</h1><p>Connect. Learn. Stay in Sync.</p></header><main><p id="notice" role="status"></p>
+<section id="home" class="card"><h2>Welcome to EDIXA Classroom</h2><p>Create and join a classroom from different devices.</p><button id="teacherChoice">I'm a Teacher</button><button id="studentChoice" class="secondary">I'm a Student</button></section>
+<section id="teacher" class="card hidden"><h2>Teacher Dashboard</h2><div class="row"><input id="title" placeholder="Class name" aria-label="Class name"><button id="create">Create Class</button></div><p id="classDetail"></p><button id="csv" class="secondary" disabled>Download Attendance CSV</button><div style="overflow-x:auto"><table><thead><tr><th>Student</th><th>Status</th><th>Joined (UTC)</th><th>Duration</th></tr></thead><tbody id="students"></tbody></table></div><p class="hint">Dashboard refreshes every 5 seconds. Class tab hidden doesn't mean student is inattentive.</p></section>
+<section id="student" class="card hidden"><h2>Student Dashboard</h2><div class="row"><input id="name" placeholder="Your name" aria-label="Your name"><input id="code" placeholder="6-digit class code" maxlength="6" inputmode="numeric" aria-label="Class code"><button id="join">Join Class</button></div><p id="studentDetail"></p><button id="leave" class="secondary" disabled>Leave Class</button><p class="hint">While joined, EDIXA reports only whether this class tab is visible. No browsing history or screen capture.</p></section>
+<section class="card"><h3>About this prototype</h3><p class="hint">This version has shared class creation, joining and attendance through the server. Video calling and accounts are not included. For demonstration only: avoid real student data until secure authentication, consent and persistent hosting are configured.</p><button id="back" class="secondary">Back to Home</button></section>
+</main><script>
+(()=>{'use strict';const $=id=>document.getElementById(id);let role='',teacher=null,student=null,latest=[];const notice=s=>$('notice').textContent=s;function show(r){role=r;$('home').classList.toggle('hidden',!!r);$('teacher').classList.toggle('hidden',r!=='teacher');$('student').classList.toggle('hidden',r!=='student')}
+async function api(path,method='GET',body=null,token='',kind=''){const res=await fetch(path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{[kind]:token}:{})},...(body?{body:JSON.stringify(body)}:{})});let data=await res.json();if(!res.ok)throw Error(data.detail||'Request failed');return data}
+$('teacherChoice').onclick=()=>show('teacher');$('studentChoice').onclick=()=>show('student');$('back').onclick=()=>show('');
+$('create').onclick=async()=>{try{let d=await api('/api/classes','POST',{title:$('title').value});teacher=d;$('classDetail').textContent='Class: '+d.title+' | Join code: '+d.code;$('csv').disabled=false;notice('Class created! Share the 6-digit code.');refresh()}catch(e){notice(e.message)}};
+$('join').onclick=async()=>{try{let d=await api('/api/join','POST',{name:$('name').value,code:$('code').value.trim()});student=d;$('join').disabled=true;$('leave').disabled=false;$('studentDetail').textContent='Joined '+d.title+' as '+d.name;notice('Joined successfully');ping()}catch(e){notice(e.message)}};
+async function ping(){if(!student)return;try{await api('/api/heartbeat','POST',{visible:!document.hidden},student.student_token,'X-Student-Token')}catch(e){notice(e.message)}}
+document.addEventListener('visibilitychange',ping);setInterval(()=>{ping();refresh()},5000);
+$('leave').onclick=async()=>{if(!student)return;try{await api('/api/leave','POST',{},student.student_token,'X-Student-Token');student=null;$('join').disabled=false;$('leave').disabled=true;$('studentDetail').textContent='Left class';notice('You left the class')}catch(e){notice(e.message)}};
+async function refresh(){if(!teacher)return;try{let d=await api('/api/classes/'+teacher.code+'/attendance','GET',null,teacher.teacher_token,'X-Teacher-Token');latest=d.students;$('students').replaceChildren();for(const s of latest){let tr=document.createElement('tr');for(const v of [s.name,s.status,new Date(s.joined).toLocaleTimeString(),s.duration_minutes+' min']){let td=document.createElement('td');td.textContent=v;tr.append(td)}$('students').append(tr)}}catch(e){notice(e.message)}}
+$('csv').onclick=()=>{let rows=[['Student','Status','Joined','Duration minutes'],...latest.map(s=>[s.name,s.status,s.joined,s.duration_minutes])];let text=rows.map(r=>r.map(v=>'"'+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download='edixa-attendance.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+})();
+</script></body></html>
