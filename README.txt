@@ -101,3 +101,11 @@ SCREEN SHARE APPROVAL BUG FIX
 The browser requires a fresh user gesture for getDisplayMedia().
 This fixes the automatic-capture-after-WebSocket-approval issue.
 Desktop HTTPS browser recommended; mobile screen capture may not be supported.
+
+SCREEN SHARE FIX V2
+- Approval now shows a separate, prominent Start Approved Screen Share button.
+- User clicks it directly to trigger browser capture permission.
+- Local screen preview and visible error messages added.
+- If getDisplayMedia is missing (common on Android browsers), the app explains
+  the limitation instead of showing only an approval tick.
+- Test on desktop Chrome/Edge over HTTPS first.
