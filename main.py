@@ -16,14 +16,13 @@ def notify(room, message, teachers_only=False, exclude=None):
         except Exception:pass
 @app.get('/')
 def index():return send_from_directory('.', 'index.html')
-@app.post('/teacher/login')
-def login():
-    pin=os.environ.get('TEACHER_PIN','')
-    submitted=str((request.get_json(silent=True) or {}).get('pin',''))
-    if not pin:return jsonify(error='Set TEACHER_PIN in Render Environment'),503
-    if not hmac.compare_digest(pin,submitted):return jsonify(error='Incorrect PIN'),403
-    session['teacher']=True
-    return jsonify(success=True)
+@app.post('/role/select')
+def select_role():
+    role=(request.get_json(silent=True) or {}).get('role')
+    if role not in ('teacher','student'):
+        return jsonify(error='Invalid role'),400
+    session['teacher']=(role=='teacher')
+    return jsonify(role=role)
 @app.get('/teacher/status')
 def teacher_status():return jsonify(teacher=is_teacher())
 @app.post('/teacher/logout')
